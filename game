@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PASSWORD STRENGTH CHALLENGE II</title>
+<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+<style>
+    :root {
+        --bg: #000;
+        --term-green: #4af626;
+        --term-dim: #1f6b12;
+        --term-glow: 0 0 10px rgba(74, 246, 38, 0.5);
+        --term-red: #ff3333;
+        --term-gold: #ffd700;
+        --card-bg: rgba(0, 20, 0, 0.9);
+        --font: 'VT323', monospace;
+    }
+
+    * { box-sizing: border-box; user-select: none; }
+
+    body {
+        background-color: var(--bg);
+        color: var(--term-green);
+        font-family: var(--font);
+        margin: 0;
+        height: 100vh;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        overflow: hidden;
+        text-transform: uppercase;
+        cursor: default;
+    }
+
+    /* --- CRT Effect --- */
+    .crt::before {
+        content: " ";
+        display: block; position: absolute;
+        top: 0; left: 0; bottom: 0; right: 0;
+        background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), 
+                    linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+        z-index: 99; background-size: 100% 2px, 3px 100%;
+        pointer-events: none;
+    }
+
+    /* --- Boot Screen --- */
+    .boot-container {
+        width: 100%; max-width: 600px; text-align: left;
+        font-size: 24px; line-height: 1.6; padding: 20px;
+        color: var(--term-green);
+        text-shadow: var(--term-glow);
+    }
+    .cursor-blink { 
+        display: inline-block; 
+        width: 10px; height: 20px; 
+        background: var(--term-green);
+        animation: blink 0.5s infinite; 
+        vertical-align: middle;
+    }
+
+    /* --- Main Container --- */
+    .terminal {
+        width: 100%; max-width: 650px; /* Slight increase to fit name */
+        padding: 30px;
+        border: 2px solid var(--term-green);
+        box-shadow: 0 0 20px var(--term-dim), inset 0 0 20px var(--term-dim);
+        background: rgba(0, 15, 0, 0.95);
+        position: relative; z-index: 5;
+        display: none; flex-direction: column; gap: 20px;
+        transition: opacity 0.5s;
+    }
+    .terminal.active { display: flex; animation: fadeIn 0.5s; }
+
+    /* Header */
+    .header-bar {
+        display: flex; justify-content: space-between; align-items: center;
+        border-bottom: 1px dashed var(--term-green);
+        padding-bottom: 10px; font-size: 20px;
+    }
+    
+    .name-display {
+        color: #fff;
+        border-left: 1px solid var(--term-dim);
+        padding-left: 15px;
+        margin-left: 10px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 150px;
+    }
+
+    /* Password Display */
+    .password-display {
+        font-size: 32px; text-align: center;
+        padding: 20px; border: 1px solid var(--term-dim);
+        background: #000; color: #fff;
+        text-shadow: 0 0 10px var(--term-green);
+        letter-spacing: 2px; min-height: 80px;
+        display: flex; align-items: center; justify-content: center;
+        word-break: break-all;
+    }
+
+    /* Strength Meter */
+    .meter-box {
+        position: relative; height: 30px; background: #111;
+        border: 1px solid var(--term-dim); margin-bottom: 10px;
+    }
+    .meter-fill {
+        height: 100%; width: 0%; background: var(--term-red);
+        transition: width 0.3s, background-color 0.3s;
+    }
+    .target-line {
+        position: absolute; top: 0; bottom: 0; width: 2px;
+        background: #fff; z-index: 2; box-shadow: 0 0 5px #fff;
+    }
+    .meter-label {
+        position: absolute; width: 100%; text-align: center; top: 5px;
+        font-size: 16px; color: #fff; text-shadow: 0 1px 2px #000; z-index: 3;
+    }
+
+    /* Chip Rack */
+    .chip-rack {
+        display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+    }
+    .chip {
+        background: var(--card-bg); border: 1px solid var(--term-dim);
+        padding: 10px; cursor: pointer; text-align: left;
+        transition: 0.2s; position: relative;
+    }
+    .chip:hover { border-color: var(--term-green); background: rgba(0, 40, 0, 1); }
+    .chip.used { opacity: 0.3; pointer-events: none; border-color: #333; }
+    
+    .chip-title { color: var(--term-green); font-weight: bold; font-size: 18px; display: block; }
+    .chip-desc { font-size: 14px; color: #888; text-transform: none; }
+
+    /* Buttons */
+    .btn-row { display: flex; gap: 15px; margin-top: 10px; }
+    .btn {
+        flex: 1; padding: 15px; background: transparent;
+        border: 2px solid var(--term-green); color: var(--term-green);
+        font-family: inherit; font-size: 20px; cursor: pointer;
+        transition: 0.2s; text-transform: uppercase;
+    }
+    .btn:hover { background: var(--term-green); color: #000; }
+    .btn:disabled { opacity: 0.3; cursor: not-allowed; border-color: #555; color: #555; background: transparent; }
+    .btn.pulse { animation: pulse 1s infinite; }
+
+    /* Overlays */
+    .overlay {
+        position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+        background: #000; z-index: 50;
+        display: flex; flex-direction: column;
+        justify-content: center; align-items: center;
+        text-align: center;
+    }
+    .intro-box {
+        width: 100%; max-width: 600px; padding: 30px;
+        border: 2px solid var(--term-green);
+        background: rgba(0, 20, 0, 0.95);
+        box-shadow: 0 0 30px rgba(74, 246, 38, 0.1);
+        animation: fadeIn 1s;
+    }
+    .intro-title {
+        border-bottom: 2px solid var(--term-green);
+        font-size: 36px; margin-bottom: 20px; padding-bottom: 10px;
+        color: #fff; text-shadow: var(--term-glow);
+    }
+    
+    /* Rules Styling */
+    .rules-list {
+        list-style: none; padding: 0; font-size: 22px;
+        line-height: 1.6; margin-bottom: 30px; color: #ddd; text-align: left;
+    }
+    .rules-list li { margin-bottom: 10px; } 
+    .rules-list span { color: var(--term-green); font-weight: bold; }
+    
+    /* Login Box */
+    .login-box {
+        background: rgba(0,0,0,0.8);
+        border: 1px solid var(--term-green);
+        padding: 20px;
+        box-shadow: 0 0 20px rgba(0, 0, 0, 0.8);
+        max-width: 350px; 
+        margin: 0 auto;
+    }
+    .login-box label {
+        display: block; font-size: 20px; margin-bottom: 10px; letter-spacing: 2px;
+    }
+    .login-box input {
+        border: 1px solid var(--term-green); background: #111;
+        color: #fff; width: 100%; text-align: center;
+        padding: 8px; font-size: 20px; font-family: inherit;
+        outline: none; transition: 0.3s;
+    }
+    .login-box input:focus {
+        background: #002200;
+        box-shadow: 0 0 10px var(--term-green);
+    }
+    
+    /* Error States */
+    .input-error { border-color: var(--term-red) !important; animation: shake 0.4s; }
+    .error-msg { 
+        color: var(--term-red); font-size: 16px; 
+        margin-top: 10px; height: 20px; opacity: 0; transition: opacity 0.3s;
+    }
+    .error-msg.visible { opacity: 1; }
+
+    .hidden { display: none !important; }
+
+    /* Confetti & Animations */
+    .confetti {
+        position: absolute; width: 10px; height: 10px;
+        background: var(--term-green);
+        animation: fall 3s linear infinite;
+        z-index: 40;
+    }
+    @keyframes fall {
+        0% { transform: translateY(-100vh) rotate(0deg); opacity: 1; }
+        100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+    }
+    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes pulse { 0% { box-shadow: 0 0 5px var(--term-green); } 50% { box-shadow: 0 0 20px var(--term-green); } 100% { box-shadow: 0 0 5px var(--term-green); } }
+    @keyframes shake { 0% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } 100% { transform: translateX(0); } }
+
+</style>
+</head>
+<body class="crt">
+
+<!-- 1. Boot Screen (Typing Animation) -->
+<div class="overlay" id="bootScreen">
+    <div class="boot-container">
+        <span id="bootText"></span><span class="cursor-blink"></span>
+    </div>
+</div>
+
+<!-- 2. Intro / Rules / Login -->
+<div class="overlay hidden" id="introScreen">
+    <div class="intro-box">
+        <div class="intro-title">PASSWORD STRENGTH CHALLENGE II</div>
+        
+        <!-- Rules -->
+        <div id="rulesContainer">
+            <div style="font-size: 20px; margin-bottom: 10px; color: var(--term-green);">// PROTOCOL RULES:</div>
+            <ul class="rules-list">
+                <li>1. <span>SELECT</span>: Use mutations to strengthen the password.</li>
+                <li>2. <span>OBJECTIVE</span>: Clear 5 LEVELS to finish the challenge.</li>
+                <li>3. <span style="color: var(--term-red);">PENALTY</span>: Incorrect submissions deduct 2 POINTS.</li>
+            </ul>
+            <button class="btn" id="introNextBtn" style="width:100%">NEXT</button>
+        </div>
+
+        <!-- Login -->
+        <div id="loginContainer" class="hidden">
+            <div class="login-box">
+                <label>IDENTIFY YOURSELF</label>
+                <input type="text" id="nameInput" placeholder="CODENAME" autocomplete="off" maxlength="12">
+            </div>
+            <div id="loginError" class="error-msg">>> ERROR: CODENAME REQUIRED <<</div>
+            <br>
+            <button class="btn" id="startBtn" style="width:100%">INITIATE CHALLENGE</button>
+        </div>
+    </div>
+</div>
+
+<!-- 3. Game Interface -->
+<div class="terminal" id="terminal">
+    <div class="header-bar">
+        <span>LVL: <span id="lvlBadge">1</span>/5</span>
+        <span>MOVES: <span id="movesLeft" style="color:#fff">0</span></span>
+        <span>PTS: <span id="scoreDisplay">10</span></span>
+        <!-- NEW NAME DISPLAY HERE -->
+        <span class="name-display">ID: <span id="headerName">GUEST</span></span>
+    </div>
+
+    <div class="password-display" id="passwordDisplay">guest</div>
+
+    <div class="meter-box">
+        <div class="meter-fill" id="meterFill"></div>
+        <div class="target-line" id="targetLine" style="left: 60%"></div>
+        <div class="meter-label" id="meterText">WEAK</div>
+    </div>
+
+    <div class="chip-rack" id="chipRack"></div>
+
+    <div class="btn-row">
+        <button class="btn" id="resetBtn" style="font-size:16px;">RESET (-2 PTS)</button>
+        <button class="btn" id="verifyBtn" disabled>VERIFY</button>
+    </div>
+</div>
+
+<!-- 4. Message Modal (Next Level) -->
+<div class="overlay hidden" id="msgOverlay" style="background: rgba(0,0,0,0.95);">
+    <div class="intro-box" style="text-align: center;">
+        <h1 id="msgTitle" style="color: #fff; font-size: 48px; margin-bottom: 20px;">TITLE</h1>
+        <p id="msgBody" style="font-size: 24px; margin-bottom: 30px; color: #ccc;">Message body.</p>
+        <button class="btn" id="msgBtn" style="width: 100%;">ACTION</button>
+    </div>
+</div>
+
+<!-- 5. FINAL VICTORY SCREEN -->
+<div class="overlay hidden" id="finalScreen" style="background: rgba(0,10,0,0.98);">
+    <div class="intro-box" style="text-align: center; border-color: var(--term-gold); box-shadow: 0 0 50px rgba(255, 215, 0, 0.2);">
+        <h1 style="color: var(--term-gold); font-size: 60px; margin-bottom: 10px; text-shadow: 0 0 20px var(--term-gold);">MISSION COMPLETE</h1>
+        <div style="font-size: 20px; color: #fff; margin-bottom: 20px;">SYSTEM INTEGRITY RESTORED</div>
+        
+        <div style="border: 1px solid #fff; padding: 20px; margin-bottom: 20px;">
+            <div style="color: #aaa; font-size: 18px;">AGENT</div>
+            <div id="finalName" style="color: var(--term-green); font-size: 32px; margin-bottom: 10px;">UNKNOWN</div>
+            
+            <div style="color: #aaa; font-size: 18px;">FINAL SCORE</div>
+            <div id="finalScore" style="color: var(--term-green); font-size: 40px; font-weight: bold;">0</div>
+        </div>
+
+        <button class="btn" onclick="location.reload()" style="border-color: var(--term-gold); color: var(--term-gold);">REBOOT SYSTEM</button>
+    </div>
+</div>
+
+<!-- 6. GAME OVER SCREEN -->
+<div class="overlay hidden" id="gameOverScreen" style="background: rgba(20,0,0,0.98);">
+    <div class="intro-box" style="text-align: center; border-color: var(--term-red); box-shadow: 0 0 50px rgba(255, 50, 50, 0.2);">
+        <h1 style="color: var(--term-red); font-size: 60px; margin-bottom: 10px; text-shadow: 0 0 20px var(--term-red);">GAME OVER</h1>
+        <div style="font-size: 24px; color: #fff; margin-bottom: 30px;">INTEGRITY POINTS DEPLETED</div>
+        <p style="color: #ccc; margin-bottom: 30px;">The system has been compromised.</p>
+        <button class="btn" onclick="location.reload()" style="border-color: var(--term-red); color: var(--term-red);">RETRY SEQUENCE</button>
+    </div>
+</div>
+
+<script>
+// --- CONFIGURATION ---
+const levels = [
+    { seed: "user", target: 60, moves: 4 },
+    { seed: "guest", target: 65, moves: 3 },
+    { seed: "admin", target: 70, moves: 3 },
+    { seed: "network", target: 80, moves: 4 },
+    { seed: "critical", target: 90, moves: 4 }
+];
+
+const allChips = [
+    { id: 'caps', title: 'UPPERCASE', desc: 'Capitalize 1st letter.', apply: s => s.charAt(0).toUpperCase() + s.slice(1) },
+    { id: 'num', title: 'ADD DIGIT', desc: 'Append random number.', apply: s => s + Math.floor(Math.random() * 10) },
+    { id: 'sym', title: 'SYMBOL', desc: 'Add ! or #.', apply: s => s + (Math.random() > 0.5 ? '!' : '#') },
+    { id: 'leet', title: 'LEET', desc: 'E=3, A=@, I=1.', apply: s => s.replace(/e/gi,'3').replace(/a/gi,'@').replace(/i/gi,'1') },
+    { id: 'rev', title: 'REVERSE', desc: 'Flip text.', apply: s => s.split('').reverse().join('') },
+    { id: 'dbl', title: 'DOUBLE', desc: 'Repeat start.', apply: s => s + "_" + s.substring(0,2) },
+    { id: 'brac', title: 'BRACKET', desc: 'Add [ ].', apply: s => `[${s}]` },
+    { id: 'scram', title: 'SCRAMBLE', desc: 'Swap ends.', apply: s => { if(s.length<2) return s; let a=s.split(''); [a[0], a[a.length-1]] = [a[a.length-1], a[0]]; return a.join(''); } }
+];
+
+// --- STATE ---
+let currentLevelIdx = 0;
+let currentPassword = "";
+let playerPoints = 10; // Start with 10 Points
+let movesRemaining = 0;
+let targetScore = 0;
+let currentScore = 0;
+let playerName = "";
+
+// --- ELEMENTS ---
+const els = {
+    boot: document.getElementById('bootScreen'),
+    bootText: document.getElementById('bootText'),
+    intro: document.getElementById('introScreen'),
+    rules: document.getElementById('rulesContainer'),
+    login: document.getElementById('loginContainer'),
+    nameInput: document.getElementById('nameInput'),
+    loginError: document.getElementById('loginError'),
+    terminal: document.getElementById('terminal'),
+    
+    pass: document.getElementById('passwordDisplay'),
+    rack: document.getElementById('chipRack'),
+    fill: document.getElementById('meterFill'),
+    text: document.getElementById('meterText'),
+    line: document.getElementById('targetLine'),
+    lvlBadge: document.getElementById('lvlBadge'),
+    moves: document.getElementById('movesLeft'),
+    score: document.getElementById('scoreDisplay'),
+    headerName: document.getElementById('headerName'), // <-- Added reference
+    verifyBtn: document.getElementById('verifyBtn'),
+    
+    msgOverlay: document.getElementById('msgOverlay'),
+    msgTitle: document.getElementById('msgTitle'),
+    msgBody: document.getElementById('msgBody'),
+    msgBtn: document.getElementById('msgBtn'),
+    
+    finalScreen: document.getElementById('finalScreen'),
+    finalName: document.getElementById('finalName'),
+    finalScore: document.getElementById('finalScore'),
+    gameOverScreen: document.getElementById('gameOverScreen'),
+    
+    introNext: document.getElementById('introNextBtn'),
+    start: document.getElementById('startBtn'),
+    reset: document.getElementById('resetBtn')
+};
+
+// --- BOOT SEQUENCE (TYPING) ---
+const bootText = "LOADING PASSWORD STRENGTH CHALLENGE II...\nCHECKING PERIPHERALS...\nLOADING RULES AND ASSETS...\nSYSTEM READY.";
+let charIndex = 0;
+
+function runBoot() {
+    if (charIndex < bootText.length) {
+        if(bootText.charAt(charIndex) === '\n') {
+            els.bootText.appendChild(document.createElement('br'));
+        } else {
+            els.bootText.innerHTML += bootText.charAt(charIndex);
+        }
+        charIndex++;
+        setTimeout(runBoot, 30); // Speed of typing
+    } else {
+        setTimeout(() => {
+            els.boot.classList.add('hidden');
+            els.intro.classList.remove('hidden');
+        }, 1000);
+    }
+}
+window.onload = runBoot;
+
+// --- INTRO LOGIC ---
+els.introNext.addEventListener('click', () => {
+    els.rules.classList.add('hidden');
+    els.login.classList.remove('hidden');
+    els.nameInput.focus();
+});
+
+els.start.addEventListener('click', () => {
+    const val = els.nameInput.value.trim();
+    if(!val) {
+        els.loginError.classList.add('visible');
+        els.nameInput.classList.add('input-error');
+        return;
+    }
+    playerName = val;
+    els.headerName.textContent = playerName; // <-- Set name in header
+    els.intro.classList.add('hidden');
+    els.terminal.classList.add('active');
+    loadLevel(0);
+});
+
+els.nameInput.addEventListener('input', () => {
+    els.loginError.classList.remove('visible');
+    els.nameInput.classList.remove('input-error');
+});
+
+// --- GAME LOGIC ---
+function loadLevel(idx) {
+    currentLevelIdx = idx;
+    const data = levels[idx];
+    
+    currentPassword = data.seed;
+    targetScore = data.target;
+    movesRemaining = data.moves;
+    
+    els.lvlBadge.textContent = idx + 1;
+    els.score.textContent = playerPoints;
+    els.moves.textContent = movesRemaining;
+    
+    els.verifyBtn.disabled = true;
+    els.verifyBtn.classList.remove('pulse');
+    
+    const maxScale = targetScore * 1.3;
+    const pos = (targetScore / maxScale) * 100;
+    els.line.style.left = `${pos}%`;
+    
+    generateChips();
+    updateDisplay();
+}
+
+function generateChips() {
+    els.rack.innerHTML = '';
+    let shuffled = [...allChips].sort(() => 0.5 - Math.random());
+    let selected = shuffled.slice(0, 4);
+    
+    selected.forEach(chip => {
+        const div = document.createElement('div');
+        div.className = 'chip';
+        div.innerHTML = `<span class="chip-title">${chip.title}</span><span class="chip-desc">${chip.desc}</span>`;
+        div.onclick = () => useChip(div, chip);
+        els.rack.appendChild(div);
+    });
+}
+
+function useChip(el, chip) {
+    if(el.classList.contains('used') || movesRemaining <= 0) return;
+    
+    currentPassword = chip.apply(currentPassword);
+    movesRemaining--;
+    el.classList.add('used');
+    
+    els.moves.textContent = movesRemaining;
+    updateDisplay();
+    
+    if(movesRemaining === 0 && currentScore < targetScore) {
+        setTimeout(failLevel, 600);
+    }
+}
+
+function calculateScore(pwd) {
+    let s = 0;
+    s += pwd.length * 5;
+    if(/[A-Z]/.test(pwd)) s += 10;
+    if(/[0-9]/.test(pwd)) s += 10;
+    if(/[^A-Za-z0-9]/.test(pwd)) s += 15;
+    return s;
+}
+
+function updateDisplay() {
+    els.pass.textContent = currentPassword;
+    currentScore = calculateScore(currentPassword);
+    
+    const maxScale = targetScore * 1.3;
+    let pct = (currentScore / maxScale) * 100;
+    if(pct > 100) pct = 100;
+    
+    els.fill.style.width = `${pct}%`;
+    
+    if(currentScore >= targetScore) {
+        els.fill.style.background = "var(--term-green)";
+        els.text.textContent = "STATUS: SECURE";
+        els.text.style.color = "#000";
+        els.verifyBtn.disabled = false;
+        els.verifyBtn.classList.add('pulse');
+    } else {
+        els.fill.style.background = "var(--term-red)";
+        els.text.textContent = "STATUS: VULNERABLE";
+        els.text.style.color = "#fff";
+        els.verifyBtn.disabled = true;
+        els.verifyBtn.classList.remove('pulse');
+    }
+}
+
+// --- CHECK FOR GAME OVER ---
+function checkGameOver() {
+    if(playerPoints <= 0) {
+        els.terminal.style.display = 'none';
+        els.msgOverlay.classList.add('hidden'); 
+        els.gameOverScreen.classList.remove('hidden');
+        return true;
+    }
+    return false;
+}
+
+// --- OUTCOME HANDLING ---
+els.verifyBtn.addEventListener('click', () => {
+    // Note: No points added here, as requested.
+    if(currentLevelIdx < levels.length - 1) {
+        showMsg("LEVEL SECURED", "Password strength adequate. Proceeding...", "NEXT LEVEL", "#fff", () => {
+            loadLevel(currentLevelIdx + 1);
+        });
+    } else {
+        triggerVictory();
+    }
+});
+
+els.resetBtn.addEventListener('click', () => {
+    playerPoints -= 2;
+    els.score.textContent = playerPoints;
+    
+    // Visual Flash Red
+    els.score.style.color = "var(--term-red)";
+    setTimeout(() => els.score.style.color = "#fff", 500);
+
+    if(!checkGameOver()) {
+        loadLevel(currentLevelIdx);
+    }
+});
+
+function failLevel() {
+    playerPoints -= 2;
+    els.score.textContent = playerPoints;
+    
+    // Visual Flash Red
+    els.score.style.color = "var(--term-red)";
+    setTimeout(() => els.score.style.color = "#fff", 500);
+
+    if(!checkGameOver()) {
+        showMsg("FAILED", "Password remained vulnerable. -2 Points Penalty.", "RETRY LEVEL", "var(--term-red)", () => {
+            loadLevel(currentLevelIdx);
+        });
+    }
+}
+
+function showMsg(title, body, btnText, titleColor, action) {
+    els.msgOverlay.classList.remove('hidden');
+    els.msgTitle.textContent = title;
+    els.msgTitle.style.color = titleColor; 
+    els.msgBody.textContent = body;
+    els.msgBtn.textContent = btnText;
+    
+    const newBtn = els.msgBtn.cloneNode(true);
+    els.msgBtn.parentNode.replaceChild(newBtn, els.msgBtn);
+    els.msgBtn = newBtn;
+    
+    els.msgBtn.addEventListener('click', () => {
+        els.msgOverlay.classList.add('hidden');
+        action();
+    });
+}
+
+function triggerVictory() {
+    els.terminal.style.display = 'none';
+    els.finalScreen.classList.remove('hidden');
+    
+    els.finalName.textContent = playerName;
+    els.finalScore.textContent = playerPoints;
+    
+    startConfetti();
+}
+
+function startConfetti() {
+    const colors = ['#4af626', '#ff3333', '#ffd700', '#ffffff'];
+    setInterval(() => {
+        const conf = document.createElement('div');
+        conf.classList.add('confetti');
+        conf.style.left = Math.random() * 100 + 'vw';
+        conf.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+        conf.style.animationDuration = (Math.random() * 2 + 2) + 's';
+        document.body.appendChild(conf);
+        setTimeout(() => conf.remove(), 4000);
+    }, 100);
+}
+
+</script>
+</body>
+</html>
